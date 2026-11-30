@@ -10,7 +10,7 @@ import { FontSizesEnum } from "@/features/common/domain/enums/FontSizes";
 import { FontWeightEnum } from "@/features/common/domain/enums/FontWeight";
 import { useAgenda } from "@/features/agenda/application/AgendaContext";
 import { clientId, normalize } from "@/features/agenda/domain/agenda.data";
-import { ActivityType } from "@/features/agenda/domain/agenda.types";
+import { ActivityType, VisitQuote } from "@/features/agenda/domain/agenda.types";
 import { TIPOS_SELECCIONABLES, TIPOS_EVENTO, RESULTADOS_VISITA, OBJETIVOS_VISITA, resultadosSeleccionables, resultadoDerivado, validarCierreManual } from "@/src/lib/catalogosAgendaVisitas";
 import { EpicoLabel, Hint, statusVariant } from "./shared";
 
@@ -90,6 +90,9 @@ export const EventDetailDialog = () => {
   const a = useAgenda();
   const e = a.detail.event;
   const [objective, setObjective] = useState("");
+  const [quoteInput, setQuoteInput] = useState('');
+  const [selectedQuote, setSelectedQuote] = useState<VisitQuote | undefined>();
+  const [quoteError, setQuoteError] = useState(false);
   const [result, setResult] = useState("");
   const [findings, setFindings] = useState("");
   const [productosNegados, setProductosNegados] = useState("");
@@ -100,7 +103,10 @@ export const EventDetailDialog = () => {
   const [evidenceError, setEvidenceError] = useState("");
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   useEffect(() => {
-    setObjective(e?.objective ?? "");
+    setObjective(e?.objective ?? e?.plannedObjective ?? "");
+    setQuoteInput(e?.commercialQuote?.number ?? "");
+    setSelectedQuote(e?.commercialQuote);
+    setQuoteError(false);
     setResult(e?.result ?? "");
     setFindings(e?.findings ?? "");
     setNumeroFactura(e?.numeroFactura ?? "");
@@ -125,10 +131,25 @@ export const EventDetailDialog = () => {
   const editable = a.canEditEvent(e);
   const canCheckIn = a.canExecuteVisit(e);
   const canCheckOut = a.role === "advisor" && e.status === "Check-in activo";
+  const legacy = e.status === "Check-in activo" && e.commercialVersion !== 1;
+  const quoteOptions: VisitQuote[] = [
+    {number:'COT-1001',description:'Propuesta de frenos',amount:5000,date:'25/11/2026',source:'catalog'},
+    {number:'COT-1002',description:'Propuesta de suspensión',amount:8500,date:'26/11/2026',source:'catalog'},
+    {number:'COT-1003',description:'Refacciones eléctricas',amount:3200,date:'27/11/2026',source:'catalog'}
+  ].filter(()=> e.title === 'Refaccionaria El Volante') as VisitQuote[];
+  const quoteMatches = quoteInput.trim() ? quoteOptions.filter(q=>normalize(q.number+' '+q.description).includes(normalize(quoteInput.trim()))) : [];
+  const commercialQuote: VisitQuote | undefined = selectedQuote ?? (!quoteError && quoteInput.trim() && !quoteMatches.length ? {number:quoteInput.trim(),source:'manual'} : undefined);
+  const changeResult = (next:string) => {
+    if(next==='CLIENTE_NO_ATENDIO' && (numeroFactura.trim() || folioPapeleta.trim())) {
+      if(!window.confirm('Se eliminará la factura o papeleta capturada. ¿Continuar?')) return;
+      setNumeroFactura('');setFolioPapeleta('');
+    }
+    setCheckoutError(null);setResult(next);setReviewing(false);
+  };
   const doCheckOut = () => {
     const error = validarCierreManual(objective, {resultado: result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"});
-    if (error) { setCheckoutError(error); setReviewing(false); return; }
-    setCheckoutError(a.completeCheckOut(e, { objective, productosNegados, evidence, result: resultadoDerivado(objective,{numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) ?? result, findings, numeroFactura, folioPapeleta }));
+    if (error && !legacy) { setCheckoutError(error); setReviewing(false); return; }
+    setCheckoutError(a.completeCheckOut(e, { objective, productosNegados, evidence, result: resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) ?? result, findings, numeroFactura, folioPapeleta, commercialQuote }));
   };
   const attachFiles = (files: FileList | null) => {
     if (!files) return;
@@ -208,14 +229,22 @@ export const EventDetailDialog = () => {
               {OBJETIVOS_VISITA.map(item=><MenuItem key={item.codigo} value={item.codigo}>{item.nombre}</MenuItem>)}
             </TextField>
             {!canCheckIn && <>
-              {(objective==='COBRANZA'||objective==='GARANTIA_Y_DEVOLUCIONES') ? <FormControlLabel control={<Checkbox checked={result==='CLIENTE_NO_ATENDIO'} onChange={ev=>{setCheckoutError(null);setResult(ev.target.checked?'CLIENTE_NO_ATENDIO':'');setNumeroFactura('');setFolioPapeleta('');}} />} label="Cliente no atendió" /> : <TextField fullWidth select required size="small" label="Resultado de la visita"
-                value={result} onChange={ev=>{setCheckoutError(null);setResult(ev.target.value);if(ev.target.value==="CLIENTE_NO_ATENDIO"){setNumeroFactura("");setFolioPapeleta("");}}}>
+              <TextField fullWidth select required={!legacy} size="small" label="Resultado de la visita" value={result} onChange={ev=>changeResult(ev.target.value)}>
+                {(objective==='COBRANZA'||objective==='GARANTIA_Y_DEVOLUCIONES') && <MenuItem value="">Registrar gestión (Cliente atendió)</MenuItem>}
                 {resultadosSeleccionables(objective).map(item=><MenuItem key={item.codigo} value={item.codigo}>{item.nombre}</MenuItem>)}
-
-              </TextField>}
-              {result!=="CLIENTE_NO_ATENDIO" && objective==="COBRANZA" && <TextField fullWidth required size="small" label="Número de factura pagada" value={numeroFactura} onChange={ev=>{setCheckoutError(null);setNumeroFactura(ev.target.value);}} />}
-              {result!=="CLIENTE_NO_ATENDIO" && objective==="GARANTIA_Y_DEVOLUCIONES" && <TextField fullWidth required size="small" label="Folio de papeleta" value={folioPapeleta} onChange={ev=>{setCheckoutError(null);setFolioPapeleta(ev.target.value);}} />}
-              {(objective==="COBRANZA"||objective==="GARANTIA_Y_DEVOLUCIONES") && (numeroFactura.trim()||folioPapeleta.trim()) && <Alert severity="info">Resultado automático: Cliente atendió</Alert>}
+              </TextField>
+              {result!=="CLIENTE_NO_ATENDIO" && objective==="COBRANZA" && <TextField fullWidth required={result!=="EN_SEGUIMIENTO"&&!legacy} size="small" label={result==="EN_SEGUIMIENTO"?"Número de factura (opcional)":"Número de factura pagada"} value={numeroFactura} onChange={ev=>{setCheckoutError(null);setNumeroFactura(ev.target.value);}} />}
+              {result!=="CLIENTE_NO_ATENDIO" && objective==="GARANTIA_Y_DEVOLUCIONES" && <TextField fullWidth required={result!=="EN_SEGUIMIENTO"&&!legacy} size="small" label="Folio de papeleta" value={folioPapeleta} onChange={ev=>{setCheckoutError(null);setFolioPapeleta(ev.target.value);}} />}
+              {result!=="EN_SEGUIMIENTO" && (objective==="COBRANZA"||objective==="GARANTIA_Y_DEVOLUCIONES") && (numeroFactura.trim()||folioPapeleta.trim()) && <Alert severity="info">Resultado automático: Cliente atendió</Alert>}
+              {!legacy && <Box>
+                <TextField fullWidth size="small" label="Número de propuesta comercial (opcional)" value={quoteInput} onChange={ev=>{setQuoteInput(ev.target.value);setSelectedQuote(undefined);setReviewing(false);}} helperText="Busca una cotización del cliente por número o descripción. Solo una por visita." />
+                {selectedQuote && <Alert severity="success" sx={{mt:1}}>{selectedQuote.number} · {selectedQuote.description} · {selectedQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {selectedQuote.date}</Alert>}
+                {!selectedQuote && !quoteError && quoteMatches.map(q=><Button key={q.number} fullWidth variant="outlined" sx={{mt:1,justifyContent:'flex-start',textTransform:'none'}} onClick={()=>{setSelectedQuote(q);setQuoteInput(q.number);setReviewing(false);}}>{q.number} · {q.description} · {q.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {q.date}</Button>)}
+                {!selectedQuote && !quoteError && quoteInput.trim() && !quoteMatches.length && <Alert severity="info" sx={{mt:1}}>Sin coincidencias. Se guardará únicamente el número ingresado manualmente.</Alert>}
+                {quoteError && <Alert severity="warning" sx={{mt:1}}>No fue posible consultar cotizaciones. Puedes continuar sin asociar una propuesta.</Alert>}
+                <Button size="small" onClick={()=>{setQuoteError(!quoteError);setReviewing(false);}}>{quoteError?'Reintentar búsqueda':'Simular error de consulta'}</Button>
+                <Button size="small" onClick={()=>{setQuoteInput('');setSelectedQuote(undefined);setReviewing(false);}}>Limpiar</Button>
+              </Box>}
             </>}
             {!canCheckIn && <TextField
               fullWidth
@@ -245,9 +274,10 @@ export const EventDetailDialog = () => {
             {reviewing && <Alert severity="info" variant="outlined">
               <b>Revisar y finalizar:</b> confirma los datos antes del Check-out.
               <Box>Objetivo: {OBJETIVOS_VISITA.find(o=>o.codigo===objective)?.nombre || "Sin capturar"}</Box>
-              <Box>Resultado: {RESULTADOS_VISITA.find(r=>r.codigo===(resultadoDerivado(objective,{numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) || result))?.nombre || "Sin capturar"}</Box>
+              <Box>Resultado: {RESULTADOS_VISITA.find(r=>r.codigo===(resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) || result))?.nombre || "Sin capturar"}</Box>
               {numeroFactura && <Box>Factura: {numeroFactura}</Box>}
               {folioPapeleta && <Box>Papeleta: {folioPapeleta}</Box>}
+              <Box>Propuesta comercial: {commercialQuote?.number || 'Sin asociar'}</Box>
               <Box>Hallazgos: {findings || "Sin notas"}</Box>
               <Box>Evidencias: {evidence.length} archivo(s) seleccionados.</Box>
               <Button size="small" onClick={()=>setReviewing(false)}>Volver a editar</Button>
@@ -258,10 +288,14 @@ export const EventDetailDialog = () => {
       )}
 
       {['Check-out realizado','Cierre automático'].includes(e.status) && <Box sx={{mt:2}}>
-        <Fact label="Objetivo" value={OBJETIVOS_VISITA.find(o=>o.codigo===e.objective)?.nombre ?? 'Sin capturar'} />
-        <Fact label="Resultado" value={RESULTADOS_VISITA.find(r=>r.codigo===e.result)?.nombre ?? 'Sin capturar'} />
+        {e.plannedObjective && e.plannedObjective!==e.objective && <Fact label="Objetivo planeado" value={OBJETIVOS_VISITA.find(o=>o.codigo===e.plannedObjective)?.nombre} />}
+        <Fact label="Objetivo ejecutado" value={OBJETIVOS_VISITA.find(o=>o.codigo===e.objective)?.nombre ?? (e.commercialVersion===1?'Sin capturar':'No disponible')} />
+        <Fact label="Resultado" value={RESULTADOS_VISITA.find(r=>r.codigo===e.result)?.nombre ?? (e.commercialVersion===1?'Sin capturar':'No disponible')} />
         {e.numeroFactura && <Fact label="Factura pagada" value={e.numeroFactura} />}
         {e.folioPapeleta && <Fact label="Folio de papeleta" value={e.folioPapeleta} />}
+        <Fact label="Número de propuesta comercial" value={e.commercialQuote?.number ?? (e.commercialVersion===1?'Sin asociar':'No disponible')} />
+        {e.commercialQuote?.source==='catalog' && <Fact label="Datos al cierre" value={`${e.commercialQuote.description} · ${e.commercialQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · ${e.commercialQuote.date}`} />}
+        {e.commercialQuote?.source==='manual' && <Hint>Captura manual: número sin coincidencia en el catálogo.</Hint>}
         <Fact label="Hallazgos" value={e.findings || 'Sin notas'} />
         {e.productosNegados && <Fact label="Productos negados" value={e.productosNegados} />}
         {e.evidence?.map((file,i)=><Fact key={i} label="Evidencia (nombre de archivo simulado)" value={file.name} />)}
@@ -273,7 +307,7 @@ export const EventDetailDialog = () => {
           {e.checkInAt && <Fact label="Check-in" value={e.checkInAt} />}
           {e.checkOutAt && <Fact label="Check-out" value={e.checkOutAt} />}
           {["Check-out realizado","Cierre automático"].includes(e.status) && <Fact label="Duración real" value={`${e.duration} min`} />}
-          {e.automaticClose && <EpicoLabel variant="eta">Cierre automático</EpicoLabel>}
+          {e.automaticClose && <Hint>Cierre automático: duración excepcional registrada de 10 minutos.</Hint>}
         </Box>
       )}
     </EpicoDialog>
@@ -283,7 +317,7 @@ export const EventDetailDialog = () => {
 export const EventFormDialog = () => {
   const a = useAgenda();
   const f = a.form;
-  const [v, setV] = useState({ tipoEventoCodigo: "AGENDA", type: "visit" as ActivityType, client: "", address: "", date: "2026-09-22", time: "10:30", duration: "30", quote: "", description: "" });
+  const [v, setV] = useState({ tipoEventoCodigo: "AGENDA", type: "visit" as ActivityType, client: "", address: "", date: "2026-09-22", time: "10:30", duration: "30", quote: "", description: "", plannedObjective: "" });
   const [error, setError] = useState<string | null>(null);
   const [clientQuery, setClientQuery] = useState("");
   useEffect(() => {
@@ -294,7 +328,7 @@ export const EventFormDialog = () => {
     const initialAddress = f.address ?? editing?.address ?? a.visiblePortfolio.find((x) => x[0] === initialClient)?.[1] ?? firstPortfolio?.[1] ?? "";
     setV({
       tipoEventoCodigo: editing?.tipoEventoCodigo ?? (editing?.activityType==="internal" ? "TRASLADO" : "AGENDA"), type: editing?.activityType ?? "visit", client: initialClient, address: initialAddress, date: f.date ?? editing?.date ?? new Date().toLocaleDateString("sv-SE"),
-      time: f.time ?? "10:30", duration: String(editing?.duration ?? 30), quote: editing?.quote ?? "", description: editing?.description ?? "",
+      time: f.time ?? "10:30", duration: String(editing?.duration ?? 30), quote: editing?.quote ?? "", description: editing?.description ?? "", plannedObjective: editing?.plannedObjective ?? "",
     });
     setClientQuery(initialClient);
     setError(null);
@@ -401,6 +435,7 @@ export const EventFormDialog = () => {
           <TextField fullWidth size="small" type="number" label="Duración estimada (min)" value={v.duration} onChange={set("duration")} slotProps={{ htmlInput: { min: 1, step: 1 } }} />
           <TextField fullWidth size="small" label="Cotización relacionada" placeholder="Opcional · COT-000123" value={v.quote} onChange={set("quote")} />
         </Stack>
+        {v.type==="visit" && <TextField select fullWidth size="small" label="Objetivo de la visita (opcional)" value={v.plannedObjective} onChange={set("plannedObjective")}><MenuItem value="">Sin definir</MenuItem>{OBJETIVOS_VISITA.map(o=><MenuItem key={o.codigo} value={o.codigo}>{o.nombre}</MenuItem>)}</TextField>}
         <TextField fullWidth size="small" multiline minRows={2} label="Descripción / detalle" placeholder="Información relevante" value={v.description} onChange={set("description")} />
         {error && <Alert severity="error" variant="outlined">{error}</Alert>}
       </Stack>
