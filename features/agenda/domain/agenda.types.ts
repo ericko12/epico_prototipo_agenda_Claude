@@ -7,7 +7,7 @@ export type View = "day" | "week" | "month";
 export type SummaryFilter = "planned" | "done" | "pending" | "late" | null;
 export type RouteStart = "current" | "branch" | "first";
 
-export interface VisitQuote { number: string; description?: string; amount?: number; date?: string; source: 'catalog' | 'manual' }
+export interface VisitQuote { number: string; proposalId?: string; description?: string; amount?: number; date?: string; source: 'catalog' | 'manual' }
 
 export interface AgendaEvent {
   id: string | number;
