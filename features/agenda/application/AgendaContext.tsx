@@ -308,7 +308,7 @@ function useAgendaState() {
     if (!navigator.onLine) return "Necesitas conexión para finalizar la visita.";
     if (role !== "advisor" || !events.some(x=>x.id===e.id && x.status==="Check-in activo")) return "La visita no está disponible para Check-out.";
     const check = validarCierreManual(data.objective,{resultado:data.result,numeroFactura:data.numeroFactura,folioPapeleta:data.folioPapeleta,clienteNoAtendio:data.result==="CLIENTE_NO_ATENDIO"});
-    if (check && e.commercialVersion === 1) return check;
+    if (check && (e.commercialVersion === 1 || e.scenario)) return check;
 
     const end = Date.now();
     const start = e.checkInEpochMs ?? end;
@@ -325,6 +325,7 @@ function useAgendaState() {
       result: resultadoDerivado(data.objective,{resultado:data.result,numeroFactura:data.numeroFactura,folioPapeleta:data.folioPapeleta,clienteNoAtendio:data.result==="CLIENTE_NO_ATENDIO"}) ?? data.result.trim(),
       numeroFactura:data.numeroFactura?.trim(),
       folioPapeleta:data.folioPapeleta?.trim(),
+      commercialVersion: e.commercialVersion === 1 || e.scenario || data.commercialQuote ? 1 : undefined,
       commercialQuote: data.commercialQuote ? {...data.commercialQuote} : undefined,
       findings: data.findings.trim(),
       productosNegados: data.productosNegados?.trim(),
@@ -341,7 +342,7 @@ function useAgendaState() {
   // ---------- visitas abiertas / soporte ----------
   const loadOpenVisitScenario = () => {
     const planned = events.find((e) => e.kind === "planned" && !e.absence) || events[0];
-    const open: AgendaEvent = { id: `scenario-open-${Date.now()}`, title: planned?.title || "Cliente DUMMY", address: planned?.address || "Dirección DUMMY", time: "16:20", duration: 30, kind: "realized", status: "Check-in activo", planned: planned?.time || "16:00", scenario: true };
+    const open: AgendaEvent = { id: `scenario-open-${Date.now()}`, title: planned?.title || "Cliente DUMMY", address: planned?.address || "Dirección DUMMY", time: "16:20", duration: 30, kind: "realized", status: "Check-in activo", planned: planned?.time || "16:00", scenario: true, commercialVersion: 1, objective: planned?.plannedObjective || "PRESENTACION_PROPUESTA_COMERCIAL", plannedObjective: planned?.plannedObjective, checkInAt: "16:20", checkInEpochMs: Date.now() - 30 * 60000, activityType: "visit" };
     updateEvents((evs) => [...evs.filter((e) => !(e.scenario && e.status === "Check-in activo")), open]);
     setScenarioMsg(`Escenario cargado: ${profile.label} tiene una visita con Check-in activo y sin Check-out. Mientras permanezca abierta, bloquea un nuevo Check-in.`);
   };
