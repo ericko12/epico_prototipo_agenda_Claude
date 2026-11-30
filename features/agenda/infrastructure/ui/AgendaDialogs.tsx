@@ -2,7 +2,7 @@
 // Diálogos con la misma estructura que features/common/infrastructure/ui/dialog/ModalGeneric.tsx:
 // título en mayúsculas, ícono de cierre, botón "Cerrar/Cancelar" outlined y acción principal contained.
 import { useEffect, useState } from "react";
-import { Alert, Autocomplete, Box, Button, Checkbox, FormControlLabel, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { ColorsEpico } from "@/features/common/domain/enums/ColorsEpico";
@@ -132,11 +132,11 @@ export const EventDetailDialog = () => {
   const canCheckIn = a.canExecuteVisit(e);
   const canCheckOut = a.role === "advisor" && e.status === "Check-in activo";
   const legacy = e.status === "Check-in activo" && e.commercialVersion !== 1;
-  const quoteOptions: VisitQuote[] = [
+  const quoteOptions: VisitQuote[] = ([
     {number:'COT-1001',description:'Propuesta de frenos',amount:5000,date:'25/11/2026',source:'catalog'},
     {number:'COT-1002',description:'Propuesta de suspensión',amount:8500,date:'26/11/2026',source:'catalog'},
     {number:'COT-1003',description:'Refacciones eléctricas',amount:3200,date:'27/11/2026',source:'catalog'}
-  ].filter(()=> e.title === 'Refaccionaria El Volante') as VisitQuote[];
+  ] satisfies VisitQuote[]).filter(()=> e.title === 'Refaccionaria El Volante');
   const quoteMatches = quoteInput.trim() ? quoteOptions.filter(q=>normalize(q.number+' '+q.description).includes(normalize(quoteInput.trim()))) : [];
   const commercialQuote: VisitQuote | undefined = selectedQuote ?? (!quoteError && quoteInput.trim() && !quoteMatches.length ? {number:quoteInput.trim(),source:'manual'} : undefined);
   const changeResult = (next:string) => {
