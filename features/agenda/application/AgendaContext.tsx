@@ -5,7 +5,7 @@
 // para que la versión sintética no dependa del store real.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
-  AgendaEvent, Client, DetailVisibility, OwnerId, OwnerProfile, Role, Scope, SummaryFilter, View,
+  AgendaEvent, Client, DetailVisibility, OwnerId, OwnerProfile, Role, Scope, SummaryFilter, View, VisitQuote,
 } from "@/features/agenda/domain/agenda.types";
 import { endMin, hhmm, initialProfiles, mins, nowMx, ROLE_EXPLANATION } from "@/features/agenda/domain/agenda.data";
 import { validarCierreManual, resultadoDerivado, TIPOS_SELECCIONABLES, OBJETIVOS_VISITA } from "@/src/lib/catalogosAgendaVisitas";
@@ -35,6 +35,7 @@ function useAgendaState() {
     return `${y}-${m}-${d}`;
   });
   const [summaryFilter, setSummaryFilterRaw] = useState<SummaryFilter>(null);
+  const [commercialFilters,setCommercialFilters] = useState({objective:'',result:'',quote:'',number:''});
   const [portfolioScope, setPortfolioScope] = useState<"own" | "team">("team");
   const [search, setSearch] = useState("");
   const [scenarioMsg, setScenarioMsg] = useState("");
@@ -116,6 +117,15 @@ function useAgendaState() {
     if (f === "late") return e.kind === "realized" && !!e.planned && timeDiff(e.planned, e.time) > 0;
     return true;
   }, [events]);
+  const matchesCommercial = (e:AgendaEvent) => {
+    const f = commercialFilters;
+    const closed = ['Check-out realizado','Cierre automático'].includes(e.status);
+    if(f.objective && (e.kind==='planned'?e.plannedObjective:e.objective)!==f.objective) return false;
+    if(f.result && (!closed || (f.result==='SIN_CAPTURAR' ? !(e.automaticClose && !e.result && e.commercialVersion===1) : e.result!==f.result))) return false;
+    if(f.quote && (!closed || e.commercialVersion!==1 || (f.quote==='with' ? !e.commercialQuote : !!e.commercialQuote))) return false;
+    if(f.number.trim() && (!closed || !e.commercialQuote?.number.toLowerCase().includes(f.number.trim().toLowerCase()))) return false;
+    return true;
+  };
   const activeEvents = events.filter((e) => e.status !== "Cancelada");
   const summary = {
     planned: activeEvents.filter((e) => matches(e, "planned")).length,
@@ -175,7 +185,7 @@ function useAgendaState() {
   const openEdit = (e: AgendaEvent) => { setDetail({ event: null }); setForm({ open: true, editingId: e.id, title: "Editar / reprogramar visita", client: e.title, address: e.address, date: e.date, time: e.time, startAfterCreate: false, creationMode: "event", seed: Date.now() }); };
   const closeForm = () => setForm((f) => ({ ...f, open: false, editingId: null }));
   /** Devuelve un mensaje de error o null si se guardó. */
-  const saveEvent = (v: { tipoEventoCodigo: string; type: AgendaEvent["activityType"]; client: string; address: string; date: string; time: string; duration: number; quote: string; description: string }): string | null => {
+  const saveEvent = (v: { tipoEventoCodigo: string; type: AgendaEvent["activityType"]; client: string; address: string; date: string; time: string; duration: number; quote: string; description: string; plannedObjective?: string }): string | null => {
     if (!canEdit || (form.editingId != null && !canEditEvent(events.find(e=>e.id===form.editingId)!))) return "No puedes modificar este evento.";
     if (!navigator.onLine) return "Necesitas conexión para guardar la actividad.";
     const config = TIPOS_SELECCIONABLES.find(t=>t.codigo===v.tipoEventoCodigo);
@@ -189,7 +199,7 @@ function useAgendaState() {
     const prev = form.editingId != null ? events.find((x) => x.id === form.editingId) : undefined;
     const n: AgendaEvent = {
       id: form.editingId ?? Date.now(), title: config.requiereCliente ? v.client : config.nombre, address: config.requiereDireccion ? v.address : "Sin dirección", tipoEventoCodigo: config.codigo, origin: prev?.origin ?? (form.startAfterCreate ? "no planeada" : "planeada"), time: v.time, duration: v.duration, kind: "planned", status: "Programada",
-      date: v.date, quote: v.quote, description: v.description, activityType: v.type, requiresEvidence: false,
+      date: v.date, plannedObjective: config.esVisita ? v.plannedObjective || undefined : undefined, quote: v.quote, description: v.description, activityType: v.type, requiresEvidence: false,
       createdBy: prev?.createdBy || actorName(), createdAt: prev?.createdAt || nowMx(), modifiedBy: prev ? actorName() : null, modifiedAt: prev ? nowMx() : null,
     };
     const conflict = n.activityType !== "visit" || n.origin === "no planeada" ? null : events.find((x) => x.id !== n.id && x.kind === "planned" && !x.absence && x.activityType === "visit" && x.origin !== "no planeada" && !["Cancelada","Ejecutada"].includes(x.status) && (x.date ?? "2026-09-22") === n.date && overlaps(n, x));
@@ -280,6 +290,7 @@ function useAgendaState() {
       kind: "realized",
       status: "Check-in activo",
       objective,
+      commercialVersion: 1,
       planned: e.origin === "no planeada" ? undefined : (e.planned ?? e.time),
       checkInAt: currentLocalTime(),
       checkInEpochMs: now,
@@ -293,11 +304,11 @@ function useAgendaState() {
     return true;
   };
 
-  const completeCheckOut = (e: AgendaEvent, data: { objective: string; result: string; findings: string; productosNegados?:string; evidence?:{name:string;size:number}[]; numeroFactura?:string; folioPapeleta?:string }): string | null => {
+  const completeCheckOut = (e: AgendaEvent, data: { objective: string; result: string; findings: string; productosNegados?:string; evidence?:{name:string;size:number}[]; numeroFactura?:string; folioPapeleta?:string; commercialQuote?: VisitQuote }): string | null => {
     if (!navigator.onLine) return "Necesitas conexión para finalizar la visita.";
     if (role !== "advisor" || !events.some(x=>x.id===e.id && x.status==="Check-in activo")) return "La visita no está disponible para Check-out.";
     const check = validarCierreManual(data.objective,{resultado:data.result,numeroFactura:data.numeroFactura,folioPapeleta:data.folioPapeleta,clienteNoAtendio:data.result==="CLIENTE_NO_ATENDIO"});
-    if (check) return check;
+    if (check && e.commercialVersion === 1) return check;
 
     const end = Date.now();
     const start = e.checkInEpochMs ?? end;
@@ -311,9 +322,10 @@ function useAgendaState() {
       checkOutEpochMs: end,
       duration,
       objective: data.objective.trim(),
-      result: resultadoDerivado(data.objective,{numeroFactura:data.numeroFactura,folioPapeleta:data.folioPapeleta,clienteNoAtendio:data.result==="CLIENTE_NO_ATENDIO"}) ?? data.result.trim(),
+      result: resultadoDerivado(data.objective,{resultado:data.result,numeroFactura:data.numeroFactura,folioPapeleta:data.folioPapeleta,clienteNoAtendio:data.result==="CLIENTE_NO_ATENDIO"}) ?? data.result.trim(),
       numeroFactura:data.numeroFactura?.trim(),
       folioPapeleta:data.folioPapeleta?.trim(),
+      commercialQuote: data.commercialQuote ? {...data.commercialQuote} : undefined,
       findings: data.findings.trim(),
       productosNegados: data.productosNegados?.trim(),
       evidence: data.evidence,
@@ -348,7 +360,7 @@ function useAgendaState() {
   };
   return {
     startFromClient, profiles, owner, setOwner, profile, events, clients, role, setRole, scope, setScope, managerCanEdit, setManagerCanEdit, detailVisibility, setDetailVisibility,
-    view, setView, selectedDate, setSelectedDate, selectedGridSlot, setSelectedGridSlot, summaryFilter, setSummaryFilter, matches, summary, portfolioScope, setPortfolioScope, search, setSearch,
+    view, setView, selectedDate, setSelectedDate, selectedGridSlot, setSelectedGridSlot, summaryFilter, setSummaryFilter, matches, summary, commercialFilters, setCommercialFilters, matchesCommercial, portfolioScope, setPortfolioScope, search, setSearch,
     canEdit, hideDetail, eventLabel, roleExplanation, visiblePortfolio, resolveNewVisitDrop,
     form, openForm, setFormCreationMode, openEdit, closeForm, saveEvent, detail, setDetail,
     cancelTarget, setCancelTarget, cancelEvent, canEditEvent, rescheduleEvent, canExecuteVisit, startCheckIn, completeCheckOut,

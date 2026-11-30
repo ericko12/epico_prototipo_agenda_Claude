@@ -60,20 +60,22 @@ export const OBJETIVOS_VISITA = [
 export const RESULTADOS_VISITA = [
   {codigo:'CON_VENTA',nombre:'Con venta'},
   {codigo:'SIN_VENTA',nombre:'Sin venta'},
+  {codigo:'EN_SEGUIMIENTO',nombre:'En seguimiento'},
   {codigo:'CLIENTE_ATENDIO',nombre:'Cliente atendió',automatico:true},
   {codigo:'CLIENTE_NO_ATENDIO',nombre:'Cliente no atendió'}
 ] as const;
 export const RESULTADOS_POR_OBJETIVO: Record<string, readonly string[]> = {
-  PRESENTACION_PROPUESTA_COMERCIAL:['CON_VENTA','SIN_VENTA','CLIENTE_NO_ATENDIO'],
-  COBRANZA:['CLIENTE_ATENDIO','CLIENTE_NO_ATENDIO'],
-  GARANTIA_Y_DEVOLUCIONES:['CLIENTE_ATENDIO','CLIENTE_NO_ATENDIO'],
-  VISITA_SERVICIO_SEGUIMIENTO:['CON_VENTA','SIN_VENTA','CLIENTE_NO_ATENDIO']
+  PRESENTACION_PROPUESTA_COMERCIAL:['CON_VENTA','SIN_VENTA','CLIENTE_NO_ATENDIO','EN_SEGUIMIENTO'],
+  COBRANZA:['CLIENTE_ATENDIO','CLIENTE_NO_ATENDIO','EN_SEGUIMIENTO'],
+  GARANTIA_Y_DEVOLUCIONES:['CLIENTE_ATENDIO','CLIENTE_NO_ATENDIO','EN_SEGUIMIENTO'],
+  VISITA_SERVICIO_SEGUIMIENTO:['CON_VENTA','SIN_VENTA','CLIENTE_NO_ATENDIO','EN_SEGUIMIENTO']
 };
 export function resultadosSeleccionables(objetivo:string) {
   return RESULTADOS_VISITA.filter(r=>RESULTADOS_POR_OBJETIVO[objetivo]?.includes(r.codigo)&&!('automatico' in r&&r.automatico));
 }
-export function resultadoDerivado(objetivo:string, datos:{numeroFactura?:string;folioPapeleta?:string;clienteNoAtendio?:boolean}):string|null {
+export function resultadoDerivado(objetivo:string, datos:{resultado?:string;numeroFactura?:string;folioPapeleta?:string;clienteNoAtendio?:boolean}):string|null {
   if(datos.clienteNoAtendio)return 'CLIENTE_NO_ATENDIO';
+  if(datos.resultado==='EN_SEGUIMIENTO')return 'EN_SEGUIMIENTO';
   if(objetivo==='COBRANZA'&&datos.numeroFactura?.trim())return 'CLIENTE_ATENDIO';
   if(objetivo==='GARANTIA_Y_DEVOLUCIONES'&&datos.folioPapeleta?.trim())return 'CLIENTE_ATENDIO';
   return null;
