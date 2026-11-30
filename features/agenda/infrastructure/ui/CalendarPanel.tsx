@@ -223,7 +223,7 @@ const DayView = ({ selectedDate }: { selectedDate: Date }) => {
   const [dropHint, setDropHint] = useState<number | null>(null);
   const [hoverHint, setHoverHint] = useState<number | null>(null);
   const selectedIso = isoDate(selectedDate);
-  const evs = a.events.filter((e) => e.status !== "Cancelada" && eventDate(e) === selectedIso);
+  const evs = a.events.filter((e) => e.status !== "Cancelada" && a.matchesCommercial(e) && eventDate(e) === selectedIso);
 
   const minuteFromY = (clientY: number) => {
     const rect = ref.current!.getBoundingClientRect();
@@ -370,7 +370,7 @@ const WeekView = ({ selectedDate }: { selectedDate: Date }) => {
 
           {days.map((d, dayIndex) => {
             const dateIso = isoDate(d);
-            const dayEvents = a.events.filter((e) => e.status !== "Cancelada" && eventDate(e) === dateIso);
+            const dayEvents = a.events.filter((e) => e.status !== "Cancelada" && a.matchesCommercial(e) && eventDate(e) === dateIso);
             return (
               <Box
                 key={dateIso}
@@ -468,7 +468,7 @@ const MonthView = ({ selectedDate }: { selectedDate: Date }) => {
           const dateIso = isoDate(d);
           const inMonth = d.getMonth() === month;
           const selected = a.selectedGridSlot?.date === dateIso;
-          const dayEvents = a.events.filter((e) => e.status !== "Cancelada" && eventDate(e) === dateIso);
+          const dayEvents = a.events.filter((e) => e.status !== "Cancelada" && a.matchesCommercial(e) && eventDate(e) === dateIso);
           return (
             <Box
               key={dateIso}
