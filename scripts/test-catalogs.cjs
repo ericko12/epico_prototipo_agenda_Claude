@@ -28,3 +28,9 @@ for(const [objective,field] of [['COBRANZA','numeroFactura'],['GARANTIA_Y_DEVOLU
  check(()=>assert.ok(!c.resultadosSeleccionables(objective).some(r=>r.codigo==='CLIENTE_ATENDIO')));
 }
 console.log(`${checks} comprobaciones de catálogos y cierres aprobadas.`);
+
+for(const objective of c.OBJETIVOS_VISITA.map(o=>o.codigo)) {
+ check(()=>assert.ok(c.resultadosSeleccionables(objective).some(r=>r.codigo==='EN_SEGUIMIENTO')));
+ check(()=>assert.equal(c.validarCierreManual(objective,{resultado:'EN_SEGUIMIENTO'}),null));
+ check(()=>assert.equal(c.resultadoDerivado(objective,{resultado:'EN_SEGUIMIENTO',numeroFactura:'QA-01',folioPapeleta:'QA-02'}),'EN_SEGUIMIENTO'));
+}
