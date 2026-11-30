@@ -103,7 +103,7 @@ export const EventDetailDialog = () => {
   const [evidenceError, setEvidenceError] = useState("");
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   useEffect(() => {
-    setObjective(e?.objective ?? e?.plannedObjective ?? "");
+    setObjective(e?.objective ?? e?.plannedObjective ?? (e?.scenario && e?.status === "Check-in activo" ? "PRESENTACION_PROPUESTA_COMERCIAL" : ""));
     setQuoteInput(e?.commercialQuote?.number ?? "");
     setSelectedQuote(e?.commercialQuote);
     setQuoteError(false);
@@ -131,7 +131,7 @@ export const EventDetailDialog = () => {
   const editable = a.canEditEvent(e);
   const canCheckIn = a.canExecuteVisit(e);
   const canCheckOut = a.role === "advisor" && e.status === "Check-in activo";
-  const legacy = e.status === "Check-in activo" && e.commercialVersion !== 1;
+  const legacy = e.status === "Check-in activo" && e.commercialVersion !== 1 && !e.scenario;
   const quoteOptions: VisitQuote[] = ([
     {number:'COT-1001',description:'Propuesta de frenos',amount:5000,date:'25/11/2026',source:'catalog'},
     {number:'COT-1002',description:'Propuesta de suspensión',amount:8500,date:'26/11/2026',source:'catalog'},
@@ -147,7 +147,7 @@ export const EventDetailDialog = () => {
     setCheckoutError(null);setResult(next);setReviewing(false);
   };
   const doCheckOut = () => {
-    if (!legacy && !quoteError && quoteInput.trim() && quoteMatches.length && !selectedQuote) {setCheckoutError('Selecciona la cotización de la lista o limpia el campo.');setReviewing(false);return;}
+    if (!quoteError && quoteInput.trim() && quoteMatches.length && !selectedQuote) {setCheckoutError('Selecciona la cotización de la lista o limpia el campo.');setReviewing(false);return;}
     const error = validarCierreManual(objective, {resultado: result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"});
     if (error && !legacy) { setCheckoutError(error); setReviewing(false); return; }
     setCheckoutError(a.completeCheckOut(e, { objective, productosNegados, evidence, result: resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) ?? result, findings, numeroFactura, folioPapeleta, commercialQuote }));
@@ -237,7 +237,7 @@ export const EventDetailDialog = () => {
               {result!=="CLIENTE_NO_ATENDIO" && objective==="COBRANZA" && <TextField fullWidth required={result!=="EN_SEGUIMIENTO"&&!legacy} size="small" label={result==="EN_SEGUIMIENTO"?"Número de factura (opcional)":"Número de factura pagada"} value={numeroFactura} onChange={ev=>{setCheckoutError(null);setNumeroFactura(ev.target.value);}} />}
               {result!=="CLIENTE_NO_ATENDIO" && objective==="GARANTIA_Y_DEVOLUCIONES" && <TextField fullWidth required={result!=="EN_SEGUIMIENTO"&&!legacy} size="small" label="Folio de papeleta" value={folioPapeleta} onChange={ev=>{setCheckoutError(null);setFolioPapeleta(ev.target.value);}} />}
               {result!=="EN_SEGUIMIENTO" && (objective==="COBRANZA"||objective==="GARANTIA_Y_DEVOLUCIONES") && (numeroFactura.trim()||folioPapeleta.trim()) && <Alert severity="info">Resultado automático: Cliente atendió</Alert>}
-              {!legacy && <Box>
+              {canCheckOut && <Box>
                 <TextField fullWidth size="small" label="Número de propuesta comercial (opcional)" value={quoteInput} onChange={ev=>{setQuoteInput(ev.target.value);setSelectedQuote(undefined);setReviewing(false);}} helperText="Busca una cotización del cliente por número o descripción. Solo una por visita." />
                 {selectedQuote && <Alert severity="success" sx={{mt:1}}>{selectedQuote.number} · {selectedQuote.description} · {selectedQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {selectedQuote.date}</Alert>}
                 {!selectedQuote && !quoteError && quoteMatches.map(q=><Button key={q.number} fullWidth variant="outlined" sx={{mt:1,justifyContent:'flex-start',textTransform:'none'}} onClick={()=>{setSelectedQuote(q);setQuoteInput(q.number);setReviewing(false);}}>{q.number} · {q.description} · {q.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {q.date}</Button>)}
@@ -278,7 +278,7 @@ export const EventDetailDialog = () => {
               <Box>Resultado: {RESULTADOS_VISITA.find(r=>r.codigo===(resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) || result))?.nombre || "Sin capturar"}</Box>
               {numeroFactura && <Box>Factura: {numeroFactura}</Box>}
               {folioPapeleta && <Box>Papeleta: {folioPapeleta}</Box>}
-              <Box>Propuesta comercial: {commercialQuote?.number || 'Sin asociar'}</Box>
+              <Box>Propuesta comercial: {commercialQuote?.number || (legacy ? 'No disponible' : 'Sin asociar')}</Box>
               <Box>Hallazgos: {findings || "Sin notas"}</Box>
               <Box>Evidencias: {evidence.length} archivo(s) seleccionados.</Box>
               <Button size="small" onClick={()=>setReviewing(false)}>Volver a editar</Button>
