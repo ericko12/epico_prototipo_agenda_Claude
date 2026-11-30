@@ -133,11 +133,11 @@ export const EventDetailDialog = () => {
   const canCheckOut = a.role === "advisor" && e.status === "Check-in activo";
   const legacy = e.status === "Check-in activo" && e.commercialVersion !== 1 && !e.scenario;
   const quoteOptions: VisitQuote[] = ([
-    {number:'COT-1001',description:'Propuesta de frenos',amount:5000,date:'25/11/2026',source:'catalog'},
+    {number:'COT-1001',proposalId:'45821',description:'Propuesta de frenos',amount:5000,date:'25/11/2026',source:'catalog'},
     {number:'COT-1002',description:'Propuesta de suspensión',amount:8500,date:'26/11/2026',source:'catalog'},
-    {number:'COT-1003',description:'Refacciones eléctricas',amount:3200,date:'27/11/2026',source:'catalog'}
+    {number:'COT-1003',proposalId:'45823',description:'Refacciones eléctricas',amount:3200,date:'27/11/2026',source:'catalog'}
   ] satisfies VisitQuote[]).filter(()=> e.title === 'Refaccionaria El Volante');
-  const quoteMatches = quoteInput.trim() ? quoteOptions.filter(q=>normalize(q.number+' '+q.description).includes(normalize(quoteInput.trim()))) : [];
+  const quoteMatches = quoteInput.trim() ? quoteOptions.filter(q=>normalize([q.number,q.proposalId,q.description].filter(Boolean).join(' ')).includes(normalize(quoteInput.trim()))) : [];
   const commercialQuote: VisitQuote | undefined = selectedQuote ?? (!quoteError && quoteInput.trim() && !quoteMatches.length ? {number:quoteInput.trim(),source:'manual'} : undefined);
   const changeResult = (next:string) => {
     if(next==='CLIENTE_NO_ATENDIO' && (numeroFactura.trim() || folioPapeleta.trim())) {
@@ -239,8 +239,8 @@ export const EventDetailDialog = () => {
               {result!=="EN_SEGUIMIENTO" && (objective==="COBRANZA"||objective==="GARANTIA_Y_DEVOLUCIONES") && (numeroFactura.trim()||folioPapeleta.trim()) && <Alert severity="info">Resultado automático: Cliente atendió</Alert>}
               {canCheckOut && <Box>
                 <TextField fullWidth size="small" label="Número de propuesta comercial (opcional)" value={quoteInput} onChange={ev=>{setQuoteInput(ev.target.value);setSelectedQuote(undefined);setReviewing(false);}} helperText="Busca una cotización del cliente por número o descripción. Solo una por visita." />
-                {selectedQuote && <Alert severity="success" sx={{mt:1}}>{selectedQuote.number} · {selectedQuote.description} · {selectedQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {selectedQuote.date}</Alert>}
-                {!selectedQuote && !quoteError && quoteMatches.map(q=><Button key={q.number} fullWidth variant="outlined" sx={{mt:1,justifyContent:'flex-start',textTransform:'none'}} onClick={()=>{setSelectedQuote(q);setQuoteInput(q.number);setReviewing(false);}}>{q.number} · {q.description} · {q.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {q.date}</Button>)}
+                {selectedQuote && <Alert severity="success" sx={{mt:1}}>{selectedQuote.number}{selectedQuote.proposalId ? ` — Propuesta núm. ${selectedQuote.proposalId}` : ''} · {selectedQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {selectedQuote.date}</Alert>}
+                {!selectedQuote && !quoteError && quoteMatches.map(q=><Button key={q.number} fullWidth variant="outlined" sx={{mt:1,justifyContent:'flex-start',textTransform:'none'}} onClick={()=>{setSelectedQuote(q);setQuoteInput(q.number);setReviewing(false);}}>{q.number}{q.proposalId ? ` — Propuesta núm. ${q.proposalId}` : ''} · {q.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · {q.date}</Button>)}
                 {!selectedQuote && !quoteError && quoteInput.trim() && !quoteMatches.length && <Alert severity="info" sx={{mt:1}}>Sin coincidencias. Se guardará únicamente el número ingresado manualmente.</Alert>}
                 {quoteError && <Alert severity="warning" sx={{mt:1}}>No fue posible consultar cotizaciones. Puedes continuar sin asociar una propuesta.</Alert>}
                 <Button size="small" onClick={()=>{setQuoteError(!quoteError);setReviewing(false);}}>{quoteError?'Reintentar búsqueda':'Simular error de consulta'}</Button>
@@ -278,7 +278,7 @@ export const EventDetailDialog = () => {
               <Box>Resultado: {RESULTADOS_VISITA.find(r=>r.codigo===(resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) || result))?.nombre || "Sin capturar"}</Box>
               {numeroFactura && <Box>Factura: {numeroFactura}</Box>}
               {folioPapeleta && <Box>Papeleta: {folioPapeleta}</Box>}
-              <Box>Propuesta comercial: {commercialQuote?.number || (legacy ? 'No disponible' : 'Sin asociar')}</Box>
+              <Box>Cotización: {commercialQuote?.number || (legacy ? 'No disponible' : 'Sin asociar')}{commercialQuote?.proposalId ? ` — Propuesta núm. ${commercialQuote.proposalId}` : ''}</Box>
               <Box>Hallazgos: {findings || "Sin notas"}</Box>
               <Box>Evidencias: {evidence.length} archivo(s) seleccionados.</Box>
               <Button size="small" onClick={()=>setReviewing(false)}>Volver a editar</Button>
@@ -294,8 +294,8 @@ export const EventDetailDialog = () => {
         <Fact label="Resultado" value={RESULTADOS_VISITA.find(r=>r.codigo===e.result)?.nombre ?? (e.commercialVersion===1?'Sin capturar':'No disponible')} />
         {e.numeroFactura && <Fact label="Factura pagada" value={e.numeroFactura} />}
         {e.folioPapeleta && <Fact label="Folio de papeleta" value={e.folioPapeleta} />}
-        <Fact label="Número de propuesta comercial" value={e.commercialQuote?.number ?? (e.commercialVersion===1?'Sin asociar':'No disponible')} />
-        {e.commercialQuote?.source==='catalog' && <Fact label="Datos al cierre" value={`${e.commercialQuote.description} · ${e.commercialQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · ${e.commercialQuote.date}`} />}
+        <Fact label="Número de cotización" value={e.commercialQuote?.number ?? (e.commercialVersion===1?'Sin asociar':'No disponible')} />
+        {e.commercialQuote?.source==='catalog' && <><Fact label="Número de propuesta (Coach Comercial)" value={e.commercialQuote.proposalId ?? ''} /><Fact label="Datos al cierre" value={`${e.commercialQuote.amount?.toLocaleString('es-MX',{style:'currency',currency:'MXN'})} · ${e.commercialQuote.date}`} /></>}
         {e.commercialQuote?.source==='manual' && <Hint>Captura manual: número sin coincidencia en el catálogo.</Hint>}
         <Fact label="Hallazgos" value={e.findings || 'Sin notas'} />
         {e.productosNegados && <Fact label="Productos negados" value={e.productosNegados} />}
