@@ -147,6 +147,7 @@ export const EventDetailDialog = () => {
     setCheckoutError(null);setResult(next);setReviewing(false);
   };
   const doCheckOut = () => {
+    if (!legacy && !quoteError && quoteInput.trim() && quoteMatches.length && !selectedQuote) {setCheckoutError('Selecciona la cotización de la lista o limpia el campo.');setReviewing(false);return;}
     const error = validarCierreManual(objective, {resultado: result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"});
     if (error && !legacy) { setCheckoutError(error); setReviewing(false); return; }
     setCheckoutError(a.completeCheckOut(e, { objective, productosNegados, evidence, result: resultadoDerivado(objective,{resultado:result,numeroFactura,folioPapeleta,clienteNoAtendio:result==="CLIENTE_NO_ATENDIO"}) ?? result, findings, numeroFactura, folioPapeleta, commercialQuote }));
@@ -207,7 +208,7 @@ export const EventDetailDialog = () => {
         <Fact label="Creado por" value={e.createdBy || a.profile.label} />
         <Fact label="Fecha / hora de creación" value={e.createdAt || "22/09/2026 · 07:45 · DUMMY"} />
         {e.modifiedBy && <Fact label="Última modificación" value={`${e.modifiedBy} · ${e.modifiedAt}`} />}
-        {e.quote && <Fact label="Cotización relacionada" value={e.quote} />}
+        {e.quote && <Fact label="Cotización relacionada (planeación)" value={e.quote} />}
       </Box>
       {e.description && <Fact label="Detalle" value={e.description} />}
 
