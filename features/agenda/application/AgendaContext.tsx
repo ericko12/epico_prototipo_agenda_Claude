@@ -35,6 +35,7 @@ function useAgendaState() {
     return `${y}-${m}-${d}`;
   });
   const [summaryFilter, setSummaryFilterRaw] = useState<SummaryFilter>(null);
+  const [commercialFilters,setCommercialFilters] = useState({objective:'',result:'',quote:'',number:''});
   const [portfolioScope, setPortfolioScope] = useState<"own" | "team">("team");
   const [search, setSearch] = useState("");
   const [scenarioMsg, setScenarioMsg] = useState("");
@@ -116,6 +117,15 @@ function useAgendaState() {
     if (f === "late") return e.kind === "realized" && !!e.planned && timeDiff(e.planned, e.time) > 0;
     return true;
   }, [events]);
+  const matchesCommercial = (e:AgendaEvent) => {
+    const f = commercialFilters;
+    const closed = ['Check-out realizado','Cierre automático'].includes(e.status);
+    if(f.objective && (e.kind==='planned'?e.plannedObjective:e.objective)!==f.objective) return false;
+    if(f.result && (!closed || (f.result==='SIN_CAPTURAR' ? !(e.automaticClose && !e.result && e.commercialVersion===1) : e.result!==f.result))) return false;
+    if(f.quote && (!closed || e.commercialVersion!==1 || (f.quote==='with' ? !e.commercialQuote : !!e.commercialQuote))) return false;
+    if(f.number.trim() && (!closed || !e.commercialQuote?.number.toLowerCase().includes(f.number.trim().toLowerCase()))) return false;
+    return true;
+  };
   const activeEvents = events.filter((e) => e.status !== "Cancelada");
   const summary = {
     planned: activeEvents.filter((e) => matches(e, "planned")).length,
@@ -350,7 +360,7 @@ function useAgendaState() {
   };
   return {
     startFromClient, profiles, owner, setOwner, profile, events, clients, role, setRole, scope, setScope, managerCanEdit, setManagerCanEdit, detailVisibility, setDetailVisibility,
-    view, setView, selectedDate, setSelectedDate, selectedGridSlot, setSelectedGridSlot, summaryFilter, setSummaryFilter, matches, summary, portfolioScope, setPortfolioScope, search, setSearch,
+    view, setView, selectedDate, setSelectedDate, selectedGridSlot, setSelectedGridSlot, summaryFilter, setSummaryFilter, matches, summary, commercialFilters, setCommercialFilters, matchesCommercial, portfolioScope, setPortfolioScope, search, setSearch,
     canEdit, hideDetail, eventLabel, roleExplanation, visiblePortfolio, resolveNewVisitDrop,
     form, openForm, setFormCreationMode, openEdit, closeForm, saveEvent, detail, setDetail,
     cancelTarget, setCancelTarget, cancelEvent, canEditEvent, rescheduleEvent, canExecuteVisit, startCheckIn, completeCheckOut,
